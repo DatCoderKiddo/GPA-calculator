@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GPA calculator</title>
+<meta name="claude:search" content="A GPA calculator on a 10-point scale. Enter marks, maximum marks and credits for each subject to see each grade and the credit-weighted GPA. Looks like a simple marksheet.">
+<style>
+:root{color-scheme:light;--bg:#eef2f7;--card:#fff;--ink:#14213d;--mute:#56627a;--line:#c5cfe0;--accent:#1f4bb8;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1728;--card:#182238;--ink:#e8edf7;--mute:#a3afc7;--line:#33415f;--accent:#8fb0ff;--bad:#ff9c94}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1728;--card:#182238;--ink:#e8edf7;--mute:#a3afc7;--line:#33415f;--accent:#8fb0ff;--bad:#ff9c94}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:40rem;margin:auto;padding:1.5rem 1rem}
+h1{margin:0;font-size:1.4rem}
+#gpa{font:700 4rem/1.1 Georgia,serif;color:var(--accent)}
+p{color:var(--mute);margin:.25rem 0 1rem}
+.row{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.75rem;margin-bottom:.6rem;display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.row .name{grid-column:1/-1}
+label{font-size:.8rem;color:var(--mute);min-width:0}
+input{display:block;width:100%;font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:4px;padding:.4rem}
+output{grid-column:span 2;align-self:center}
+output.bad{color:var(--bad)}
+button{font:inherit;cursor:pointer;background:none;border:1px solid var(--accent);color:var(--accent);border-radius:4px;padding:.4rem .8rem}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<h1>GPA calculator</h1>
+<div aria-live="polite"><div id="gpa">–</div><p id="sum"></p></div>
+<div id="rows"></div>
+<button id="add">Add subject</button>
+<p style="margin-top:1.5rem">Grade points from percentage: 90+ = 10, 80+ = 9, 70+ = 8, 60+ = 7, 50+ = 6, 45+ = 5, 40+ = 4, below 40 = 0. Colleges differ, so check yours.</p>
+</main>
+<script>
+const points = p => p>=90?10:p>=80?9:p>=70?8:p>=60?7:p>=50?6:p>=45?5:p>=40?4:0;
+// null = incomplete, string = error
+function grade(r){
+  if(r.marks===''||r.max===''||r.credits==='') return null;
+  const m=+r.marks, x=+r.max, c=+r.credits;
+  if(!(x>0)) return 'Maximum marks must be above 0';
+  if(!(m>=0&&m<=x)) return 'Marks must be between 0 and the maximum';
+  if(!(c>0)) return 'Credits must be above 0';
+  return {gp:points(m*100/x), c, pct:m*100/x};
+}
+function gpa(list){
+  const g=list.map(grade).filter(v=>v&&typeof v==='object');
+  const c=g.reduce((s,v)=>s+v.c,0);
+  return c?{value:g.reduce((s,v)=>s+v.c*v.gp,0)/c, credits:c, n:g.length}:null;
+}
+console.assert(gpa([{marks:'90',max:'100',credits:'4'},{marks:'20',max:'50',credits:'2'}]).value===8,'GPA self-check failed');
+
+const KEY='gpa-rows', blank=()=>({name:'',marks:'',max:'100',credits:''});
+let rows;
+try{rows=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(rows)||!rows.length) rows=[blank(),blank(),blank()];
+const box=document.getElementById('rows');
+
+function update(){
+  rows.forEach((r,i)=>{
+    const g=grade(r), o=box.children[i].querySelector('output');
+    o.className=typeof g==='string'?'bad':'';
+    o.textContent=g===null?'':typeof g==='string'?g:`${+g.pct.toFixed(2)}%, grade point ${g.gp}`;
+  });
+  const t=gpa(rows), bad=rows.some(r=>typeof grade(r)==='string');
+  document.getElementById('gpa').textContent=t?t.value.toFixed(2):'–';
+  document.getElementById('sum').textContent=(t?`out of 10, from ${t.n} subject(s) and ${t.credits} credits`:'Fill in marks and credits to see your GPA.')+(bad?' Rows with errors are left out.':'');
+  try{localStorage.setItem(KEY,JSON.stringify(rows))}catch(e){}
+}
+function draw(){
+  box.replaceChildren(...rows.map((r,i)=>{
+    const d=document.createElement('div'); d.className='row';
+    for(const [k,text] of [['name','Subject'],['marks','Marks'],['max','Maximum'],['credits','Credits']]){
+      const l=document.createElement('label'), n=document.createElement('input');
+      if(k==='name') l.className='name'; else {n.type='number';n.min=0;n.step='any';n.inputMode='decimal'}
+      n.value=r[k]; n.oninput=()=>{r[k]=n.value;update()};
+      l.append(text,n); d.append(l);
+    }
+    const o=document.createElement('output'), b=document.createElement('button');
+    b.textContent='Remove';
+    b.onclick=()=>{rows.splice(i,1); if(!rows.length) rows.push(blank()); draw()};
+    d.append(o,b); return d;
+  }));
+  update();
+}
+document.getElementById('add').onclick=()=>{rows.push(blank());draw();box.lastChild.querySelector('input').focus()};
+draw();
+</script>
+</body>
+</html>
